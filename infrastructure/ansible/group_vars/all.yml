@@ -1,0 +1,14 @@
+---
+# Project root relative to infrastructure/ansible/
+project_root: "{{ playbook_dir }}/../.."
+website_build_dir: "{{ playbook_dir }}/../../dist"
+
+# Terraform-managed Docker Apache container details (must match infrastructure/terraform)
+apache_container_name: "netscope-webserver"
+apache_document_root: "/usr/local/apache2/htdocs/"
+website_port: 8081
+website_url: "http://localhost:8081"
+
+# Deployment status output consumed by the Netscope Node.js backend
+deployment_playbook_name: "deploy.yml"
+deployment_status_file: "{{ playbook_dir }}/deployment-status.json"

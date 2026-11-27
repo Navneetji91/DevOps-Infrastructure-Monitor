@@ -1,0 +1,125 @@
+---
+- name: Deploy Netscope production frontend to Terraform-managed Apache container
+  hosts: local
+  gather_facts: true
+
+  tasks:
+    - name: Verify Ansible local connectivity
+      ansible.builtin.ping:
+
+    - name: Execute Netscope build, verification, and deployment workflow
+      block:
+        - name: Check if Node.js and npm are available in WSL2
+          ansible.builtin.command: npm --version
+          register: npm_check
+          changed_when: false
+
+        - name: Check if node_modules directory exists
+          ansible.builtin.stat:
+            path: "{{ project_root }}/node_modules"
+          register: node_modules_stat
+
+        - name: Install frontend dependencies when missing
+          ansible.builtin.command: npm install --no-audit --no-fund
+          args:
+            chdir: "{{ project_root }}"
+          when: not node_modules_stat.stat.exists
+
+        - name: Build Netscope production frontend (dist/)
+          ansible.builtin.command: npm run build
+          args:
+            chdir: "{{ project_root }}"
+          register: vite_build
+          changed_when: true
+
+        - name: Verify production build directory exists
+          ansible.builtin.stat:
+            path: "{{ website_build_dir }}"
+          register: dist_dir_stat
+          failed_when: not dist_dir_stat.stat.exists or not dist_dir_stat.stat.isdir
+
+        - name: Verify Apache container managed by Terraform is running
+          ansible.builtin.command: >
+            docker inspect -f '{{ "{{" }}.State.Running{{ "}}" }}' {{ apache_container_name }}
+          register: container_running
+          changed_when: false
+          failed_when: container_running.rc != 0 or (container_running.stdout | trim) != "true"
+
+        - name: Verify Terraform bind mount maps dist/ to Apache document root
+          ansible.builtin.command: >
+            docker inspect -f '{{ "{{" }}range .Mounts{{ "}}" }}{{ "{{" }}.Destination{{ "}}" }}{{ "{{" }}end{{ "}}" }}' {{ apache_container_name }}
+          register: container_mounts
+          changed_when: false
+          failed_when: "'/usr/local/apache2/htdocs' not in container_mounts.stdout"
+
+        - name: Verify production index.html exists on host bind-mounted directory
+          ansible.builtin.stat:
+            path: "{{ website_build_dir }}/index.html"
+          register: host_index_stat
+          failed_when: not host_index_stat.stat.exists
+
+        - name: Verify deployed index.html is readable inside Apache container
+          ansible.builtin.command: >
+            docker exec {{ apache_container_name }} test -f {{ apache_document_root }}index.html
+          changed_when: false
+
+        - name: Perform HTTP health check against Netscope Apache website
+          ansible.builtin.uri:
+            url: "{{ website_url }}"
+            method: GET
+            return_content: true
+            status_code: 200
+            timeout: 10
+          register: http_health_check
+
+        - name: Verify homepage HTML contains Netscope root mount
+          ansible.builtin.assert:
+            that:
+              - "'<div id=\"root\"></div>' in http_health_check.content"
+            fail_msg: "Apache responded with HTTP 200, but index.html does not contain the React root container."
+
+        - name: Extract built CSS and JS asset paths from homepage HTML
+          ansible.builtin.set_fact:
+            built_asset_paths: "{{ http_health_check.content | regex_findall('(?:href|src)=\"(/assets/[^\"]+)\"') | unique }}"
+
+        - name: Verify built CSS and JavaScript assets load with HTTP 200
+          ansible.builtin.uri:
+            url: "{{ website_url }}{{ item }}"
+            method: GET
+            status_code: 200
+            timeout: 10
+          loop: "{{ built_asset_paths }}"
+          when: built_asset_paths | length > 0
+
+        - name: Record successful deployment status for Netscope backend
+          ansible.builtin.set_fact:
+            deployment_playbook_status: "Completed"
+            deployment_execution_result: "Success"
+            deployment_timestamp: "{{ ansible_date_time.iso8601 }}"
+            deployment_http_status: "{{ http_health_check.status | int }}"
+            deployment_message: "Production build deployed to {{ apache_document_root }} and verified HTTP 200 at {{ website_url }}."
+
+        - name: Write deployment status file
+          ansible.builtin.template:
+            src: templates/deployment-status.json.j2
+            dest: "{{ deployment_status_file }}"
+            mode: "0644"
+
+      rescue:
+        - name: Record failed deployment status for Netscope backend
+          ansible.builtin.set_fact:
+            deployment_playbook_status: "Failed"
+            deployment_execution_result: "Failed"
+            deployment_timestamp: "{{ ansible_date_time.iso8601 }}"
+            deployment_http_status: "{{ (http_health_check.status | int) if (http_health_check is defined and http_health_check.status is defined) else none }}"
+            deployment_message: "Ansible deployment failed. Verify Docker container {{ apache_container_name }} is running and port {{ website_port }} is healthy."
+
+        - name: Write failed deployment status file
+          ansible.builtin.template:
+            src: templates/deployment-status.json.j2
+            dest: "{{ deployment_status_file }}"
+            mode: "0644"
+
+        - name: Fail playbook after recording failure status
+          ansible.builtin.fail:
+            msg: "{{ deployment_message }}"

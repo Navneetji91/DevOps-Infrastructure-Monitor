@@ -1,0 +1,14 @@
+# Example Terraform variables for Netscope local Docker provisioning
+# Copy to terraform.tfvars if you want to customize defaults:
+#   copy terraform.tfvars.example terraform.tfvars
+
+docker_image   = "httpd:2.4"
+container_name = "netscope-webserver"
+network_name   = "netscope-network"
+
+# Jenkins runs on 8080 — keep Netscope Apache on 8081
+host_port      = 8081
+container_port = 80
+
+# Production build directory created by `npm run build` in the project root
+website_dir    = "../../dist"

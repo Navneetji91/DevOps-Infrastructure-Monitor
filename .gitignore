@@ -1,0 +1,23 @@
+# Dependencies & Build Outputs
+node_modules/
+backend/node_modules/
+dist/
+
+# Environment & Secrets (never commit credentials)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Generated Local Runtime Files
+infrastructure/ansible/deployment-status.json
+infrastructure/terraform/terraform.tfstate
+infrastructure/terraform/terraform.tfstate.*
+infrastructure/terraform/.terraform/
+
+# Logs & OS Files
+*.log
+.DS_Store
+Thumbs.db

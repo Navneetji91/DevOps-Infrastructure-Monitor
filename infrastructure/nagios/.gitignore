@@ -1,0 +1,5 @@
+*.log
+*.users
+htpasswd*
+htdigest*
+status.dat

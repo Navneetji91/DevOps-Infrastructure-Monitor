@@ -1,0 +1,12 @@
+{
+  "playbookName": {{ deployment_playbook_name | to_json }},
+  "playbookStatus": {{ deployment_playbook_status | to_json }},
+  "executionResult": {{ deployment_execution_result | to_json }},
+  "deploymentTimestamp": {{ deployment_timestamp | to_json }},
+  "targetDirectory": {{ apache_document_root | to_json }},
+  "websiteDirectory": {{ website_build_dir | to_json }},
+  "websiteUrl": {{ website_url | to_json }},
+  "containerName": {{ apache_container_name | to_json }},
+  "httpStatusCode": {{ deployment_http_status | to_json }},
+  "message": {{ deployment_message | to_json }}
+}
